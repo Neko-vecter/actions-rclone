@@ -1,0 +1,22 @@
+name: test workflow
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      
+      - uses: Neko-vecter/actions-rclone@main
+        with:
+          rclone-version: v1.76.0
+
+      - name: Verify rclone
+        run: rclone version

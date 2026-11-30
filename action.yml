@@ -1,0 +1,52 @@
+name: actions-rclone
+description: Install a selected rclone release from its Debian package (Linux AMD64).
+author: Neko-vecter
+branding:
+  icon: upload-cloud
+  color: blue
+
+inputs:
+  rclone-version:
+    description: rclone release tag to install, for example v1.76.0
+    required: false
+    default: v1.76.0
+
+runs:
+  using: composite
+  steps:
+    - name: Install rclone
+      shell: bash
+      env:
+        RUNNER_OS: ${{ runner.os }}
+        RUNNER_ARCH: ${{ runner.arch }}
+        RCLONE_VERSION: ${{ inputs.rclone-version }}
+      run: |
+        set -euo pipefail
+        if [[ "$RUNNER_OS" != "Linux" || "$RUNNER_ARCH" != "X64" ]]; then
+          echo "actions-rclone supports Linux AMD64 only (got ${RUNNER_OS}/${RUNNER_ARCH})." >&2
+          exit 1
+        fi
+        if [[ ! "$RCLONE_VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+          echo "Invalid rclone version tag: $RCLONE_VERSION" >&2
+          exit 1
+        fi
+        version="${RCLONE_VERSION#v}"
+        tmp_dir="$(mktemp -d)"
+        trap 'rm -rf "$tmp_dir"' EXIT
+        filename="rclone-v${version}-linux-amd64.deb"
+        base_url="https://github.com/rclone/rclone/releases/download/v${version}"
+        deb="$tmp_dir/$filename"
+        curl --fail --location --silent --show-error "$base_url/$filename" --output "$deb"
+        curl --fail --location --silent --show-error "$base_url/SHA256SUMS" --output "$tmp_dir/SHA256SUMS"
+        expected="$(awk -v name="$filename" '$2 == name { print $1; exit }' "$tmp_dir/SHA256SUMS")"
+        if [[ ! "$expected" =~ ^[[:xdigit:]]{64}$ ]]; then
+          echo "No SHA256 checksum found for $filename" >&2
+          exit 1
+        fi
+        printf '%s  %s\n' "$expected" "$deb" | sha256sum --check --status || {
+          echo "SHA256 verification failed for $filename" >&2
+          exit 1
+        }
+        sudo apt install --yes "$deb"
+        rclone_bin="$(command -v rclone)"
+        echo "RCLONE_BIN=$rclone_bin" >> "$GITHUB_ENV"
